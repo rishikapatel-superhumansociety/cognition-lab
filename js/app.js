@@ -456,6 +456,12 @@ class CognitionLabApp {
     titleEl.textContent = mission.title;
     domainEl.textContent = mission.domainName;
 
+    // Ensure shared cockpit bar elements are always restored for each new game
+    const exitCockpitBtn = document.getElementById("exit-sim-cockpit-btn");
+    if (exitCockpitBtn) exitCockpitBtn.style.display = "";
+    if (titleEl) titleEl.style.display = "";
+    if (domainEl) domainEl.style.display = "";
+
     // Reset cockpit tabs
     const tabSim = document.getElementById("cockpit-tab-sim");
     const tabDeconstruct = document.getElementById("cockpit-tab-deconstruct");
@@ -494,6 +500,14 @@ class CognitionLabApp {
     sound.stopAll();
     const viewport = document.getElementById("simulation-viewport");
     viewport.classList.remove("active");
+
+    // Restore shared cockpit bar elements so the next player starts clean
+    const exitCockpitBtn = document.getElementById("exit-sim-cockpit-btn");
+    const titleEl = document.getElementById("cockpit-sim-title");
+    const domainEl = document.getElementById("cockpit-sim-domain");
+    if (exitCockpitBtn) exitCockpitBtn.style.display = "";
+    if (titleEl) titleEl.style.display = "";
+    if (domainEl) domainEl.style.display = "";
 
     // Re-render current view if needed
     if (this.selectedDomainId) {

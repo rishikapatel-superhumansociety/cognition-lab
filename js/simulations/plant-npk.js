@@ -31,6 +31,8 @@ export class PlantNpkSimulation {
     this.ethicalChoice = null;
     this.isRunning = true;
     this.introTimeout = null;
+    this.levelTimeout = null;
+    this._resizeHandler = null;
   }
 
   mount() {
@@ -42,7 +44,12 @@ export class PlantNpkSimulation {
 
   destroy() {
     this.isRunning = false;
-    if (this.introTimeout) clearTimeout(this.introTimeout);
+    if (this.introTimeout) { clearTimeout(this.introTimeout); this.introTimeout = null; }
+    if (this.levelTimeout) { clearTimeout(this.levelTimeout); this.levelTimeout = null; }
+    if (this._resizeHandler && typeof window !== "undefined") {
+      window.removeEventListener("resize", this._resizeHandler);
+      this._resizeHandler = null;
+    }
     if (this.timerInterval) clearInterval(this.timerInterval);
     if (this.animFrame) cancelAnimationFrame(this.animFrame);
     sound.stopAll();
@@ -111,7 +118,8 @@ export class PlantNpkSimulation {
     this.canvas = document.getElementById("plantCanvas");
     this.ctx = this.canvas.getContext("2d");
     this.resizeCanvas();
-    window.addEventListener("resize", () => this.resizeCanvas());
+    this._resizeHandler = () => this.resizeCanvas();
+    window.addEventListener("resize", this._resizeHandler);
     this.animate();
   }
 
@@ -301,7 +309,7 @@ export class PlantNpkSimulation {
       sound.playSuccess();
       msgEl.style.color = "#34d399";
       msgEl.textContent = "Ecosystem Stability Achieved! Opening Value Card...";
-      setTimeout(() => this.showLevel1ValueCard(), 600);
+      this.levelTimeout = setTimeout(() => { if (this.isRunning) this.showLevel1ValueCard(); }, 600);
     } else {
       sound.playWarning();
       msgEl.style.color = "#f87171";
@@ -496,7 +504,7 @@ export class PlantNpkSimulation {
       sound.playSuccess();
       msgEl.style.color = "#34d399";
       msgEl.textContent = "Crisis Overcome! Biological resilience established.";
-      setTimeout(() => this.showLevel2Scorecard(), 600);
+      this.levelTimeout = setTimeout(() => { if (this.isRunning) this.showLevel2Scorecard(); }, 600);
     } else {
       sound.playWarning();
       msgEl.style.color = "#f87171";

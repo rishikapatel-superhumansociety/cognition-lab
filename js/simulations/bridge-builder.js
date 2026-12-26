@@ -226,16 +226,42 @@ export class BridgeProject {
 
 export class BridgeStorage {
   static STORAGE_KEY = "cognition_lab_active_bridge_project";
+  static VAULT_STORAGE_KEY = "cognition_lab_permanent_design_vault";
+  static sessionId = null;
+
+  static getStore() {
+    try {
+      if (typeof sessionStorage !== "undefined") return sessionStorage;
+    } catch (e) {}
+    try {
+      if (typeof localStorage !== "undefined") return localStorage;
+    } catch (e) {}
+    return null;
+  }
+
+  static startNewSession() {
+    BridgeStorage.sessionId = `session_${Date.now()}_${Math.random().toString(36).substr(2, 8)}`;
+    return BridgeStorage.sessionId;
+  }
+
+  static getScopedKey(baseKey) {
+    if (BridgeStorage.sessionId) {
+      return `${baseKey}_${BridgeStorage.sessionId}`;
+    }
+    return baseKey;
+  }
 
   static clearActiveProject() {
     try {
-      localStorage.removeItem(BridgeStorage.STORAGE_KEY);
+      const store = BridgeStorage.getStore();
+      if (store) store.removeItem(BridgeStorage.getScopedKey(BridgeStorage.STORAGE_KEY));
     } catch (e) {}
   }
 
   static loadProject() {
     try {
-      const saved = localStorage.getItem(BridgeStorage.STORAGE_KEY);
+      const store = BridgeStorage.getStore();
+      const saved = store ? store.getItem(BridgeStorage.getScopedKey(BridgeStorage.STORAGE_KEY)) : null;
       if (saved) {
         const parsed = JSON.parse(saved);
         return new BridgeProject(parsed);
@@ -249,7 +275,8 @@ export class BridgeStorage {
   static saveProject(project) {
     try {
       project.updatedAt = Date.now();
-      localStorage.setItem(BridgeStorage.STORAGE_KEY, JSON.stringify(project));
+      const store = BridgeStorage.getStore();
+      if (store) store.setItem(BridgeStorage.getScopedKey(BridgeStorage.STORAGE_KEY), JSON.stringify(project));
     } catch (e) {
       console.warn("BridgeStorage save error:", e);
     }
@@ -257,16 +284,16 @@ export class BridgeStorage {
 
   static createNewProject() {
     try {
-      localStorage.removeItem(BridgeStorage.STORAGE_KEY);
+      const store = BridgeStorage.getStore();
+      if (store) store.removeItem(BridgeStorage.getScopedKey(BridgeStorage.STORAGE_KEY));
     } catch (e) {}
     return new BridgeProject();
   }
 
-  static VAULT_STORAGE_KEY = "cognition_lab_permanent_design_vault";
-
   static getPermanentVault() {
     try {
-      const data = localStorage.getItem(BridgeStorage.VAULT_STORAGE_KEY);
+      const store = BridgeStorage.getStore();
+      const data = store ? store.getItem(BridgeStorage.getScopedKey(BridgeStorage.VAULT_STORAGE_KEY)) : null;
       if (data) {
         return JSON.parse(data);
       }
@@ -285,7 +312,8 @@ export class BridgeStorage {
       } else {
         vault.push(snapshot);
       }
-      localStorage.setItem(BridgeStorage.VAULT_STORAGE_KEY, JSON.stringify(vault));
+      const store = BridgeStorage.getStore();
+      if (store) store.setItem(BridgeStorage.getScopedKey(BridgeStorage.VAULT_STORAGE_KEY), JSON.stringify(vault));
       return vault;
     } catch (e) {
       console.warn("BridgeStorage vault save error:", e);
@@ -297,7 +325,8 @@ export class BridgeStorage {
     try {
       let vault = BridgeStorage.getPermanentVault();
       vault = vault.filter(s => s.id !== snapshotId);
-      localStorage.setItem(BridgeStorage.VAULT_STORAGE_KEY, JSON.stringify(vault));
+      const store = BridgeStorage.getStore();
+      if (store) store.setItem(BridgeStorage.getScopedKey(BridgeStorage.VAULT_STORAGE_KEY), JSON.stringify(vault));
       return vault;
     } catch (e) {
       console.warn("BridgeStorage vault delete error:", e);
@@ -307,26 +336,8 @@ export class BridgeStorage {
 
   static clearPermanentVault() {
     try {
-      localStorage.removeItem(BridgeStorage.VAULT_STORAGE_KEY);
-    } catch (e) {}
-    return [];
-  }
-
-  static deleteFromPermanentVault(snapshotId) {
-    try {
-      let vault = BridgeStorage.getPermanentVault();
-      vault = vault.filter(s => s.id !== snapshotId);
-      localStorage.setItem(BridgeStorage.VAULT_STORAGE_KEY, JSON.stringify(vault));
-      return vault;
-    } catch (e) {
-      console.warn("BridgeStorage vault delete error:", e);
-    }
-    return [];
-  }
-
-  static clearPermanentVault() {
-    try {
-      localStorage.removeItem(BridgeStorage.VAULT_STORAGE_KEY);
+      const store = BridgeStorage.getStore();
+      if (store) store.removeItem(BridgeStorage.getScopedKey(BridgeStorage.VAULT_STORAGE_KEY));
     } catch (e) {}
     return [];
   }
@@ -1199,12 +1210,21 @@ export class BridgeBuilderSimulation {
     this.collapseSoundTriggered = false;
 
     // Blueprint grid nodes
-    // Child Project Session & Material State (starts with empty dots for new challenge)
+    // Child Project Session & Material State (isolated session for each player/game)
+    BridgeStorage.startNewSession();
     BridgeStorage.clearActiveProject();
     this.project = new BridgeProject();
     this.budget = this.project.budget.remainingBudget;
     this.purchased = this.project.purchased;
     this.placedElements = this.project.placedElements;
+    this._missionStartTimeout = null;
+    this._earthquakeTimeout = null;
+    this._toastTimeout = null;
+    this.vehicleResultTimer = null;
+    this._resizeCinematicHandler = null;
+    this._resizeConstructionHandler = null;
+    this._audioDocClickHandler = null;
+    this._keydownUndoHandler = null;
 
 this.activeTool = null; // null | 'horizontal' | 'vertical' | 'diagonal' | 'top_chord' | 'bottom_chord' | 'road_deck' | 'joint' | 'dismantle'
 this.selectedFirstDot = null;
@@ -1258,15 +1278,18 @@ this.validationHighlightMembers = new Set();
   destroy() {
     this.isRunning = false;
     if (this.animFrame) cancelAnimationFrame(this.animFrame);
-    if (this.level2AnimId) cancelAnimationFrame(this.level2AnimId);
-    this.isLevel2AnimationActive = false;
-    if (this.level2AnimId) cancelAnimationFrame(this.level2AnimId);
-    this.isLevel2AnimationActive = false;
-    if (this.level2AnimId) cancelAnimationFrame(this.level2AnimId);
-    this.isLevel2AnimationActive = false;
+    this.stopLevel2Animation();
     if (this.countdownTimer) clearInterval(this.countdownTimer);
     if (this.missionTimer) clearInterval(this.missionTimer);
     if (this.mouthInterval) clearInterval(this.mouthInterval);
+    if (this._missionStartTimeout) { clearTimeout(this._missionStartTimeout); this._missionStartTimeout = null; }
+    if (this._earthquakeTimeout) { clearTimeout(this._earthquakeTimeout); this._earthquakeTimeout = null; }
+    if (this._toastTimeout) { clearTimeout(this._toastTimeout); this._toastTimeout = null; }
+    if (this.vehicleResultTimer) { clearTimeout(this.vehicleResultTimer); clearInterval(this.vehicleResultTimer); this.vehicleResultTimer = null; }
+    if (this._resizeCinematicHandler && typeof window !== "undefined") { window.removeEventListener("resize", this._resizeCinematicHandler); this._resizeCinematicHandler = null; }
+    if (this._resizeConstructionHandler && typeof window !== "undefined") { window.removeEventListener("resize", this._resizeConstructionHandler); this._resizeConstructionHandler = null; }
+    if (this._keydownUndoHandler && typeof window !== "undefined") { window.removeEventListener("keydown", this._keydownUndoHandler); this._keydownUndoHandler = null; }
+    if (this._audioDocClickHandler && typeof document !== "undefined") { document.removeEventListener("click", this._audioDocClickHandler); this._audioDocClickHandler = null; }
     if (this.currentAudio) {
       this.currentAudio.pause();
       this.currentAudio = null;
@@ -1310,7 +1333,8 @@ this.validationHighlightMembers = new Set();
       ctx.scale(dpr, dpr);
     };
     resizeCanvas();
-    window.addEventListener("resize", resizeCanvas);
+    this._resizeCinematicHandler = resizeCanvas;
+    window.addEventListener("resize", this._resizeCinematicHandler);
 
     this.initParticles();
     this.startTime = performance.now();
@@ -2230,7 +2254,8 @@ this.validationHighlightMembers = new Set();
           </div>
         `;
 
-        setTimeout(() => {
+        this._missionStartTimeout = setTimeout(() => {
+          if (!this.isRunning) return;
           this.startMission();
         }, 900);
       }
@@ -3527,11 +3552,12 @@ setupTestingAndVaultEvents() {
       audioPopover.style.display = isVisible ? "none" : "flex";
     });
 
-    document.addEventListener("click", (e) => {
+    this._audioDocClickHandler = (e) => {
       if (!audioPopover.contains(e.target) && e.target !== audioBtn && !audioBtn.contains(e.target)) {
         audioPopover.style.display = "none";
       }
-    });
+    };
+    document.addEventListener("click", this._audioDocClickHandler);
   }
 
   if (audioSlider) {
@@ -5357,6 +5383,7 @@ animateVehicleCrossing() {
       this.vehicleAnimState = "failed";
       this.redrawCanvas();
       this.vehicleResultTimer = setTimeout(() => {
+        if (!this.isRunning) return;
         this.finishLoadTesting();
       }, 400);
       return;
@@ -5798,7 +5825,8 @@ runEarthquakeTest(levelIdx) {
     this.project.testResults.maximumEarthquakeLevel = 3;
     BridgeStorage.saveProject(this.project);
     this.showToast(" INCREDIBLE! Your bridge survived all 3 Earthquake Levels!", "success");
-    setTimeout(() => {
+    this._earthquakeTimeout = setTimeout(() => {
+      if (!this.isRunning) return;
       this.showFinalReport({
         success: true,
         failedAt: null,
@@ -5864,7 +5892,8 @@ animateEarthquakeShake() {
     BridgeStorage.saveProject(this.project);
 
     this.redrawCanvas();
-    setTimeout(() => {
+    this._earthquakeTimeout = setTimeout(() => {
+      if (!this.isRunning) return;
       this.showFinalReport({
         success: false,
         failedAt: `Earthquake Level ${eqLevel.level} (${eqLevel.name})`,
@@ -5881,7 +5910,8 @@ animateEarthquakeShake() {
     BridgeStorage.saveProject(this.project);
     this.showToast(`✓ Survived Level ${eqLevel.level}: ${eqLevel.name}!`, "success");
 
-    setTimeout(() => {
+    this._earthquakeTimeout = setTimeout(() => {
+      if (!this.isRunning) return;
       if (this.isTestingActive && this.activeTestType === "earthquake") {
         this.runEarthquakeTest(this.earthquakeLevelIndex + 1);
       }
@@ -6219,7 +6249,8 @@ getNodeCanvasPos(dot) {
     // Keyboard shortcuts (Ctrl+Z, Ctrl+Y, Cmd+Z, Cmd+Shift+Z)
     if (!this._hasKeyboardUndoListener) {
       this._hasKeyboardUndoListener = true;
-      window.addEventListener("keydown", (e) => {
+      this._keydownUndoHandler = (e) => {
+        if (!this.isRunning) return;
         if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
         if (e.ctrlKey || e.metaKey) {
           if (e.key === "z" || e.key === "Z") {
@@ -6235,7 +6266,8 @@ getNodeCanvasPos(dot) {
             this.redo();
           }
         }
-      });
+      };
+      window.addEventListener("keydown", this._keydownUndoHandler);
     }
   }
 
@@ -6844,7 +6876,8 @@ getNodeCanvasPos(dot) {
 
     resize();
     this.resizeCanvas = resize;
-    window.addEventListener("resize", resize);
+    this._resizeConstructionHandler = resize;
+    window.addEventListener("resize", this._resizeConstructionHandler);
 
     const tooltip = document.getElementById("dot-hover-tooltip");
 

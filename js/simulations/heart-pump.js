@@ -28,6 +28,8 @@ export class HeartPumpSimulation {
     this.timerInterval = null;
     this.isRunning = true;
     this.beatTimeout = null;
+    this.levelTimeout = null;
+    this._resizeHandler = null;
   }
 
   mount() {
@@ -42,9 +44,14 @@ export class HeartPumpSimulation {
 
   destroy() {
     this.isRunning = false;
-    if (this.beatTimeout) clearTimeout(this.beatTimeout);
+    if (this.beatTimeout) { clearTimeout(this.beatTimeout); this.beatTimeout = null; }
+    if (this.levelTimeout) { clearTimeout(this.levelTimeout); this.levelTimeout = null; }
     if (this.animFrame) cancelAnimationFrame(this.animFrame);
     if (this.timerInterval) clearInterval(this.timerInterval);
+    if (this._resizeHandler && typeof window !== "undefined") {
+      window.removeEventListener("resize", this._resizeHandler);
+      this._resizeHandler = null;
+    }
     sound.stopAll();
   }
 
@@ -128,7 +135,8 @@ export class HeartPumpSimulation {
     this.canvas = document.getElementById("heartCanvas");
     this.ctx = this.canvas.getContext("2d");
     this.resizeCanvas();
-    window.addEventListener("resize", () => this.resizeCanvas());
+    this._resizeHandler = () => this.resizeCanvas();
+    window.addEventListener("resize", this._resizeHandler);
     this.animate();
   }
 
@@ -296,7 +304,7 @@ export class HeartPumpSimulation {
         sound.playSuccess();
         feedback.style.color = "#34d399";
         feedback.textContent = "Target Cleared! Sprint cardiac output achieved without hypertensive crisis.";
-        setTimeout(() => this.advanceToLevel2(), 800);
+        this.levelTimeout = setTimeout(() => { if (this.isRunning) this.advanceToLevel2(); }, 800);
       } else {
         sound.playWarning();
         feedback.style.color = "#f87171";
@@ -308,7 +316,7 @@ export class HeartPumpSimulation {
         sound.playSuccess();
         feedback.style.color = "#34d399";
         feedback.textContent = "Stenosis Compensated! Deep stroke volume maintained output without tachycardia.";
-        setTimeout(() => this.advanceToLevel3(), 800);
+        this.levelTimeout = setTimeout(() => { if (this.isRunning) this.advanceToLevel3(); }, 800);
       } else {
         sound.playWarning();
         feedback.style.color = "#f87171";

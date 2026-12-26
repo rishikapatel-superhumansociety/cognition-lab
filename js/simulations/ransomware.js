@@ -59,7 +59,12 @@ export class RansomwareSimulation {
     this.isRunning = false;
     if (this.timerInterval) clearInterval(this.timerInterval);
     if (this.spreadInterval) clearInterval(this.spreadInterval);
+    if (this.restoreTimeout) { clearTimeout(this.restoreTimeout); this.restoreTimeout = null; }
     if (this.animFrame) cancelAnimationFrame(this.animFrame);
+    if (this._resizeHandler && typeof window !== "undefined") {
+      window.removeEventListener("resize", this._resizeHandler);
+      this._resizeHandler = null;
+    }
     sound.stopAll();
   }
 
@@ -120,7 +125,8 @@ export class RansomwareSimulation {
     this.canvas = document.getElementById("cyberCanvas");
     this.ctx = this.canvas.getContext("2d");
     this.resizeCanvas();
-    window.addEventListener("resize", () => this.resizeCanvas());
+    this._resizeHandler = () => this.resizeCanvas();
+    window.addEventListener("resize", this._resizeHandler);
 
     this.canvas.addEventListener("click", (e) => this.handleCanvasClick(e));
     this.animate();
@@ -341,7 +347,8 @@ export class RansomwareSimulation {
     const feedback = document.getElementById("cyber-feedback");
     feedback.textContent = "Offline NAS sync initiated. Restoring uncorrupted snapshot...";
 
-    setTimeout(() => {
+    this.restoreTimeout = setTimeout(() => {
+      if (!this.isRunning) return;
       this.backupRestoring = false;
       const db = this.nodes.find(n => n.id === "database");
       if (db) {

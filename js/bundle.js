@@ -817,6 +817,8 @@ class PlantNpkSimulation {
     this.ethicalChoice = null;
     this.isRunning = true;
     this.introTimeout = null;
+    this.levelTimeout = null;
+    this._resizeHandler = null;
   }
 
   mount() {
@@ -828,7 +830,12 @@ class PlantNpkSimulation {
 
   destroy() {
     this.isRunning = false;
-    if (this.introTimeout) clearTimeout(this.introTimeout);
+    if (this.introTimeout) { clearTimeout(this.introTimeout); this.introTimeout = null; }
+    if (this.levelTimeout) { clearTimeout(this.levelTimeout); this.levelTimeout = null; }
+    if (this._resizeHandler && typeof window !== "undefined") {
+      window.removeEventListener("resize", this._resizeHandler);
+      this._resizeHandler = null;
+    }
     if (this.timerInterval) clearInterval(this.timerInterval);
     if (this.animFrame) cancelAnimationFrame(this.animFrame);
     sound.stopAll();
@@ -897,7 +904,8 @@ class PlantNpkSimulation {
     this.canvas = document.getElementById("plantCanvas");
     this.ctx = this.canvas.getContext("2d");
     this.resizeCanvas();
-    window.addEventListener("resize", () => this.resizeCanvas());
+    this._resizeHandler = () => this.resizeCanvas();
+    window.addEventListener("resize", this._resizeHandler);
     this.animate();
   }
 
@@ -1087,7 +1095,7 @@ class PlantNpkSimulation {
       sound.playSuccess();
       msgEl.style.color = "#34d399";
       msgEl.textContent = "Ecosystem Stability Achieved! Opening Value Card...";
-      setTimeout(() => this.showLevel1ValueCard(), 600);
+      this.levelTimeout = setTimeout(() => { if (this.isRunning) this.showLevel1ValueCard(); }, 600);
     } else {
       sound.playWarning();
       msgEl.style.color = "#f87171";
@@ -1282,7 +1290,7 @@ class PlantNpkSimulation {
       sound.playSuccess();
       msgEl.style.color = "#34d399";
       msgEl.textContent = "Crisis Overcome! Biological resilience established.";
-      setTimeout(() => this.showLevel2Scorecard(), 600);
+      this.levelTimeout = setTimeout(() => { if (this.isRunning) this.showLevel2Scorecard(); }, 600);
     } else {
       sound.playWarning();
       msgEl.style.color = "#f87171";
@@ -1699,6 +1707,8 @@ class HeartPumpSimulation {
     this.timerInterval = null;
     this.isRunning = true;
     this.beatTimeout = null;
+    this.levelTimeout = null;
+    this._resizeHandler = null;
   }
 
   mount() {
@@ -1713,9 +1723,14 @@ class HeartPumpSimulation {
 
   destroy() {
     this.isRunning = false;
-    if (this.beatTimeout) clearTimeout(this.beatTimeout);
+    if (this.beatTimeout) { clearTimeout(this.beatTimeout); this.beatTimeout = null; }
+    if (this.levelTimeout) { clearTimeout(this.levelTimeout); this.levelTimeout = null; }
     if (this.animFrame) cancelAnimationFrame(this.animFrame);
     if (this.timerInterval) clearInterval(this.timerInterval);
+    if (this._resizeHandler && typeof window !== "undefined") {
+      window.removeEventListener("resize", this._resizeHandler);
+      this._resizeHandler = null;
+    }
     sound.stopAll();
   }
 
@@ -1799,7 +1814,8 @@ class HeartPumpSimulation {
     this.canvas = document.getElementById("heartCanvas");
     this.ctx = this.canvas.getContext("2d");
     this.resizeCanvas();
-    window.addEventListener("resize", () => this.resizeCanvas());
+    this._resizeHandler = () => this.resizeCanvas();
+    window.addEventListener("resize", this._resizeHandler);
     this.animate();
   }
 
@@ -1967,7 +1983,7 @@ class HeartPumpSimulation {
         sound.playSuccess();
         feedback.style.color = "#34d399";
         feedback.textContent = "Target Cleared! Sprint cardiac output achieved without hypertensive crisis.";
-        setTimeout(() => this.advanceToLevel2(), 800);
+        this.levelTimeout = setTimeout(() => { if (this.isRunning) this.advanceToLevel2(); }, 800);
       } else {
         sound.playWarning();
         feedback.style.color = "#f87171";
@@ -1979,7 +1995,7 @@ class HeartPumpSimulation {
         sound.playSuccess();
         feedback.style.color = "#34d399";
         feedback.textContent = "Stenosis Compensated! Deep stroke volume maintained output without tachycardia.";
-        setTimeout(() => this.advanceToLevel3(), 800);
+        this.levelTimeout = setTimeout(() => { if (this.isRunning) this.advanceToLevel3(); }, 800);
       } else {
         sound.playWarning();
         feedback.style.color = "#f87171";
@@ -2533,16 +2549,42 @@ class BridgeProject {
 
 class BridgeStorage {
   static STORAGE_KEY = "cognition_lab_active_bridge_project";
+  static VAULT_STORAGE_KEY = "cognition_lab_permanent_design_vault";
+  static sessionId = null;
+
+  static getStore() {
+    try {
+      if (typeof sessionStorage !== "undefined") return sessionStorage;
+    } catch (e) {}
+    try {
+      if (typeof localStorage !== "undefined") return localStorage;
+    } catch (e) {}
+    return null;
+  }
+
+  static startNewSession() {
+    BridgeStorage.sessionId = `session_${Date.now()}_${Math.random().toString(36).substr(2, 8)}`;
+    return BridgeStorage.sessionId;
+  }
+
+  static getScopedKey(baseKey) {
+    if (BridgeStorage.sessionId) {
+      return `${baseKey}_${BridgeStorage.sessionId}`;
+    }
+    return baseKey;
+  }
 
   static clearActiveProject() {
     try {
-      localStorage.removeItem(BridgeStorage.STORAGE_KEY);
+      const store = BridgeStorage.getStore();
+      if (store) store.removeItem(BridgeStorage.getScopedKey(BridgeStorage.STORAGE_KEY));
     } catch (e) {}
   }
 
   static loadProject() {
     try {
-      const saved = localStorage.getItem(BridgeStorage.STORAGE_KEY);
+      const store = BridgeStorage.getStore();
+      const saved = store ? store.getItem(BridgeStorage.getScopedKey(BridgeStorage.STORAGE_KEY)) : null;
       if (saved) {
         const parsed = JSON.parse(saved);
         return new BridgeProject(parsed);
@@ -2556,7 +2598,8 @@ class BridgeStorage {
   static saveProject(project) {
     try {
       project.updatedAt = Date.now();
-      localStorage.setItem(BridgeStorage.STORAGE_KEY, JSON.stringify(project));
+      const store = BridgeStorage.getStore();
+      if (store) store.setItem(BridgeStorage.getScopedKey(BridgeStorage.STORAGE_KEY), JSON.stringify(project));
     } catch (e) {
       console.warn("BridgeStorage save error:", e);
     }
@@ -2564,16 +2607,16 @@ class BridgeStorage {
 
   static createNewProject() {
     try {
-      localStorage.removeItem(BridgeStorage.STORAGE_KEY);
+      const store = BridgeStorage.getStore();
+      if (store) store.removeItem(BridgeStorage.getScopedKey(BridgeStorage.STORAGE_KEY));
     } catch (e) {}
     return new BridgeProject();
   }
 
-  static VAULT_STORAGE_KEY = "cognition_lab_permanent_design_vault";
-
   static getPermanentVault() {
     try {
-      const data = localStorage.getItem(BridgeStorage.VAULT_STORAGE_KEY);
+      const store = BridgeStorage.getStore();
+      const data = store ? store.getItem(BridgeStorage.getScopedKey(BridgeStorage.VAULT_STORAGE_KEY)) : null;
       if (data) {
         return JSON.parse(data);
       }
@@ -2592,7 +2635,8 @@ class BridgeStorage {
       } else {
         vault.push(snapshot);
       }
-      localStorage.setItem(BridgeStorage.VAULT_STORAGE_KEY, JSON.stringify(vault));
+      const store = BridgeStorage.getStore();
+      if (store) store.setItem(BridgeStorage.getScopedKey(BridgeStorage.VAULT_STORAGE_KEY), JSON.stringify(vault));
       return vault;
     } catch (e) {
       console.warn("BridgeStorage vault save error:", e);
@@ -2604,7 +2648,8 @@ class BridgeStorage {
     try {
       let vault = BridgeStorage.getPermanentVault();
       vault = vault.filter(s => s.id !== snapshotId);
-      localStorage.setItem(BridgeStorage.VAULT_STORAGE_KEY, JSON.stringify(vault));
+      const store = BridgeStorage.getStore();
+      if (store) store.setItem(BridgeStorage.getScopedKey(BridgeStorage.VAULT_STORAGE_KEY), JSON.stringify(vault));
       return vault;
     } catch (e) {
       console.warn("BridgeStorage vault delete error:", e);
@@ -2614,26 +2659,8 @@ class BridgeStorage {
 
   static clearPermanentVault() {
     try {
-      localStorage.removeItem(BridgeStorage.VAULT_STORAGE_KEY);
-    } catch (e) {}
-    return [];
-  }
-
-  static deleteFromPermanentVault(snapshotId) {
-    try {
-      let vault = BridgeStorage.getPermanentVault();
-      vault = vault.filter(s => s.id !== snapshotId);
-      localStorage.setItem(BridgeStorage.VAULT_STORAGE_KEY, JSON.stringify(vault));
-      return vault;
-    } catch (e) {
-      console.warn("BridgeStorage vault delete error:", e);
-    }
-    return [];
-  }
-
-  static clearPermanentVault() {
-    try {
-      localStorage.removeItem(BridgeStorage.VAULT_STORAGE_KEY);
+      const store = BridgeStorage.getStore();
+      if (store) store.removeItem(BridgeStorage.getScopedKey(BridgeStorage.VAULT_STORAGE_KEY));
     } catch (e) {}
     return [];
   }
@@ -3506,12 +3533,21 @@ class BridgeBuilderSimulation {
     this.collapseSoundTriggered = false;
 
     // Blueprint grid nodes
-    // Child Project Session & Material State (starts with empty dots for new challenge)
+    // Child Project Session & Material State (isolated session for each player/game)
+    BridgeStorage.startNewSession();
     BridgeStorage.clearActiveProject();
     this.project = new BridgeProject();
     this.budget = this.project.budget.remainingBudget;
     this.purchased = this.project.purchased;
     this.placedElements = this.project.placedElements;
+    this._missionStartTimeout = null;
+    this._earthquakeTimeout = null;
+    this._toastTimeout = null;
+    this.vehicleResultTimer = null;
+    this._resizeCinematicHandler = null;
+    this._resizeConstructionHandler = null;
+    this._audioDocClickHandler = null;
+    this._keydownUndoHandler = null;
 
 this.activeTool = null; // null | 'horizontal' | 'vertical' | 'diagonal' | 'top_chord' | 'bottom_chord' | 'road_deck' | 'joint' | 'dismantle'
 this.selectedFirstDot = null;
@@ -3565,15 +3601,18 @@ this.validationHighlightMembers = new Set();
   destroy() {
     this.isRunning = false;
     if (this.animFrame) cancelAnimationFrame(this.animFrame);
-    if (this.level2AnimId) cancelAnimationFrame(this.level2AnimId);
-    this.isLevel2AnimationActive = false;
-    if (this.level2AnimId) cancelAnimationFrame(this.level2AnimId);
-    this.isLevel2AnimationActive = false;
-    if (this.level2AnimId) cancelAnimationFrame(this.level2AnimId);
-    this.isLevel2AnimationActive = false;
+    this.stopLevel2Animation();
     if (this.countdownTimer) clearInterval(this.countdownTimer);
     if (this.missionTimer) clearInterval(this.missionTimer);
     if (this.mouthInterval) clearInterval(this.mouthInterval);
+    if (this._missionStartTimeout) { clearTimeout(this._missionStartTimeout); this._missionStartTimeout = null; }
+    if (this._earthquakeTimeout) { clearTimeout(this._earthquakeTimeout); this._earthquakeTimeout = null; }
+    if (this._toastTimeout) { clearTimeout(this._toastTimeout); this._toastTimeout = null; }
+    if (this.vehicleResultTimer) { clearTimeout(this.vehicleResultTimer); clearInterval(this.vehicleResultTimer); this.vehicleResultTimer = null; }
+    if (this._resizeCinematicHandler && typeof window !== "undefined") { window.removeEventListener("resize", this._resizeCinematicHandler); this._resizeCinematicHandler = null; }
+    if (this._resizeConstructionHandler && typeof window !== "undefined") { window.removeEventListener("resize", this._resizeConstructionHandler); this._resizeConstructionHandler = null; }
+    if (this._keydownUndoHandler && typeof window !== "undefined") { window.removeEventListener("keydown", this._keydownUndoHandler); this._keydownUndoHandler = null; }
+    if (this._audioDocClickHandler && typeof document !== "undefined") { document.removeEventListener("click", this._audioDocClickHandler); this._audioDocClickHandler = null; }
     if (this.currentAudio) {
       this.currentAudio.pause();
       this.currentAudio = null;
@@ -3617,7 +3656,8 @@ this.validationHighlightMembers = new Set();
       ctx.scale(dpr, dpr);
     };
     resizeCanvas();
-    window.addEventListener("resize", resizeCanvas);
+    this._resizeCinematicHandler = resizeCanvas;
+    window.addEventListener("resize", this._resizeCinematicHandler);
 
     this.initParticles();
     this.startTime = performance.now();
@@ -4537,7 +4577,8 @@ this.validationHighlightMembers = new Set();
           </div>
         `;
 
-        setTimeout(() => {
+        this._missionStartTimeout = setTimeout(() => {
+          if (!this.isRunning) return;
           this.startMission();
         }, 900);
       }
@@ -5834,11 +5875,12 @@ setupTestingAndVaultEvents() {
       audioPopover.style.display = isVisible ? "none" : "flex";
     });
 
-    document.addEventListener("click", (e) => {
+    this._audioDocClickHandler = (e) => {
       if (!audioPopover.contains(e.target) && e.target !== audioBtn && !audioBtn.contains(e.target)) {
         audioPopover.style.display = "none";
       }
-    });
+    };
+    document.addEventListener("click", this._audioDocClickHandler);
   }
 
   if (audioSlider) {
@@ -7664,6 +7706,7 @@ animateVehicleCrossing() {
       this.vehicleAnimState = "failed";
       this.redrawCanvas();
       this.vehicleResultTimer = setTimeout(() => {
+        if (!this.isRunning) return;
         this.finishLoadTesting();
       }, 400);
       return;
@@ -8105,7 +8148,8 @@ runEarthquakeTest(levelIdx) {
     this.project.testResults.maximumEarthquakeLevel = 3;
     BridgeStorage.saveProject(this.project);
     this.showToast(" INCREDIBLE! Your bridge survived all 3 Earthquake Levels!", "success");
-    setTimeout(() => {
+    this._earthquakeTimeout = setTimeout(() => {
+      if (!this.isRunning) return;
       this.showFinalReport({
         success: true,
         failedAt: null,
@@ -8171,7 +8215,8 @@ animateEarthquakeShake() {
     BridgeStorage.saveProject(this.project);
 
     this.redrawCanvas();
-    setTimeout(() => {
+    this._earthquakeTimeout = setTimeout(() => {
+      if (!this.isRunning) return;
       this.showFinalReport({
         success: false,
         failedAt: `Earthquake Level ${eqLevel.level} (${eqLevel.name})`,
@@ -8188,7 +8233,8 @@ animateEarthquakeShake() {
     BridgeStorage.saveProject(this.project);
     this.showToast(`✓ Survived Level ${eqLevel.level}: ${eqLevel.name}!`, "success");
 
-    setTimeout(() => {
+    this._earthquakeTimeout = setTimeout(() => {
+      if (!this.isRunning) return;
       if (this.isTestingActive && this.activeTestType === "earthquake") {
         this.runEarthquakeTest(this.earthquakeLevelIndex + 1);
       }
@@ -8526,7 +8572,8 @@ getNodeCanvasPos(dot) {
     // Keyboard shortcuts (Ctrl+Z, Ctrl+Y, Cmd+Z, Cmd+Shift+Z)
     if (!this._hasKeyboardUndoListener) {
       this._hasKeyboardUndoListener = true;
-      window.addEventListener("keydown", (e) => {
+      this._keydownUndoHandler = (e) => {
+        if (!this.isRunning) return;
         if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
         if (e.ctrlKey || e.metaKey) {
           if (e.key === "z" || e.key === "Z") {
@@ -8542,7 +8589,8 @@ getNodeCanvasPos(dot) {
             this.redo();
           }
         }
-      });
+      };
+      window.addEventListener("keydown", this._keydownUndoHandler);
     }
   }
 
@@ -9151,7 +9199,8 @@ getNodeCanvasPos(dot) {
 
     resize();
     this.resizeCanvas = resize;
-    window.addEventListener("resize", resize);
+    this._resizeConstructionHandler = resize;
+    window.addEventListener("resize", this._resizeConstructionHandler);
 
     const tooltip = document.getElementById("dot-hover-tooltip");
 
@@ -12078,7 +12127,13 @@ class UrbanHeatSimulation {
   }
 
   destroy() {
+    this.isRunning = false;
+    if (this.scenarioTimeout) { clearTimeout(this.scenarioTimeout); this.scenarioTimeout = null; }
     if (this.animFrame) cancelAnimationFrame(this.animFrame);
+    if (this._resizeHandler && typeof window !== "undefined") {
+      window.removeEventListener("resize", this._resizeHandler);
+      this._resizeHandler = null;
+    }
     sound.stopAll();
   }
 
@@ -12145,7 +12200,8 @@ class UrbanHeatSimulation {
     this.ctx = this.canvas.getContext("2d");
     this.showHeatmap = true;
     this.resizeCanvas();
-    window.addEventListener("resize", () => this.resizeCanvas());
+    this._resizeHandler = () => this.resizeCanvas();
+    window.addEventListener("resize", this._resizeHandler);
     this.animate();
   }
 
@@ -12318,14 +12374,14 @@ class UrbanHeatSimulation {
       sound.playSuccess();
       feedback.style.color = "#34d399";
       feedback.textContent = `Delta logged! 1950s: ~31.8°C vs 2020s: ~42.4°C (+10.6°C Urban Heat Island effect).`;
-      setTimeout(() => this.advanceToScenario2(), 1000);
+      this.scenarioTimeout = setTimeout(() => { if (this.isRunning !== false) this.advanceToScenario2(); }, 1000);
     } else if (this.scenario === 2) {
       // Goal in Scenario 2: Mitigate temperature below 33.5°C
       if (this.currentTemp <= 33.5) {
         sound.playSuccess();
         feedback.style.color = "#34d399";
         feedback.textContent = `Mitigation Successful! Urban surface cooled to ${this.currentTemp.toFixed(1)}°C.`;
-        setTimeout(() => this.advanceToScenario3Ethical(), 1000);
+        this.scenarioTimeout = setTimeout(() => { if (this.isRunning !== false) this.advanceToScenario3Ethical(); }, 1000);
       } else {
         sound.playWarning();
         feedback.style.color = "#f87171";
@@ -12581,6 +12637,8 @@ class MandiArbitrageSimulation {
   }
 
   destroy() {
+    this.isRunning = false;
+    if (this.completeTimeout) { clearTimeout(this.completeTimeout); this.completeTimeout = null; }
     sound.stopAll();
   }
 
@@ -12803,7 +12861,7 @@ class MandiArbitrageSimulation {
       sound.playSuccess();
       feedback.style.color = "#34d399";
       feedback.textContent = "Verification Lock Cleared! Accounting ledger mathematically settled.";
-      setTimeout(() => this.completeMission(), 900);
+      this.completeTimeout = setTimeout(() => { if (this.isRunning !== false) this.completeMission(); }, 900);
     } else {
       sound.playWarning();
       feedback.style.color = "#f87171";
@@ -12976,7 +13034,12 @@ class RansomwareSimulation {
     this.isRunning = false;
     if (this.timerInterval) clearInterval(this.timerInterval);
     if (this.spreadInterval) clearInterval(this.spreadInterval);
+    if (this.restoreTimeout) { clearTimeout(this.restoreTimeout); this.restoreTimeout = null; }
     if (this.animFrame) cancelAnimationFrame(this.animFrame);
+    if (this._resizeHandler && typeof window !== "undefined") {
+      window.removeEventListener("resize", this._resizeHandler);
+      this._resizeHandler = null;
+    }
     sound.stopAll();
   }
 
@@ -13037,7 +13100,8 @@ class RansomwareSimulation {
     this.canvas = document.getElementById("cyberCanvas");
     this.ctx = this.canvas.getContext("2d");
     this.resizeCanvas();
-    window.addEventListener("resize", () => this.resizeCanvas());
+    this._resizeHandler = () => this.resizeCanvas();
+    window.addEventListener("resize", this._resizeHandler);
 
     this.canvas.addEventListener("click", (e) => this.handleCanvasClick(e));
     this.animate();
@@ -13258,7 +13322,8 @@ class RansomwareSimulation {
     const feedback = document.getElementById("cyber-feedback");
     feedback.textContent = "Offline NAS sync initiated. Restoring uncorrupted snapshot...";
 
-    setTimeout(() => {
+    this.restoreTimeout = setTimeout(() => {
+      if (!this.isRunning) return;
       this.backupRestoring = false;
       const db = this.nodes.find(n => n.id === "database");
       if (db) {
@@ -14435,6 +14500,12 @@ class CognitionLabApp {
     titleEl.textContent = mission.title;
     domainEl.textContent = mission.domainName;
 
+    // Ensure shared cockpit bar elements are always restored for each new game
+    const exitCockpitBtn = document.getElementById("exit-sim-cockpit-btn");
+    if (exitCockpitBtn) exitCockpitBtn.style.display = "";
+    if (titleEl) titleEl.style.display = "";
+    if (domainEl) domainEl.style.display = "";
+
     // Reset cockpit tabs
     const tabSim = document.getElementById("cockpit-tab-sim");
     const tabDeconstruct = document.getElementById("cockpit-tab-deconstruct");
@@ -14473,6 +14544,14 @@ class CognitionLabApp {
     sound.stopAll();
     const viewport = document.getElementById("simulation-viewport");
     viewport.classList.remove("active");
+
+    // Restore shared cockpit bar elements so the next player starts clean
+    const exitCockpitBtn = document.getElementById("exit-sim-cockpit-btn");
+    const titleEl = document.getElementById("cockpit-sim-title");
+    const domainEl = document.getElementById("cockpit-sim-domain");
+    if (exitCockpitBtn) exitCockpitBtn.style.display = "";
+    if (titleEl) titleEl.style.display = "";
+    if (domainEl) domainEl.style.display = "";
 
     // Re-render current view if needed
     if (this.selectedDomainId) {

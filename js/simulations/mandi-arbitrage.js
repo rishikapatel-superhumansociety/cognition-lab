@@ -41,6 +41,8 @@ export class MandiArbitrageSimulation {
   }
 
   destroy() {
+    this.isRunning = false;
+    if (this.completeTimeout) { clearTimeout(this.completeTimeout); this.completeTimeout = null; }
     sound.stopAll();
   }
 
@@ -263,7 +265,7 @@ export class MandiArbitrageSimulation {
       sound.playSuccess();
       feedback.style.color = "#34d399";
       feedback.textContent = "Verification Lock Cleared! Accounting ledger mathematically settled.";
-      setTimeout(() => this.completeMission(), 900);
+      this.completeTimeout = setTimeout(() => { if (this.isRunning !== false) this.completeMission(); }, 900);
     } else {
       sound.playWarning();
       feedback.style.color = "#f87171";

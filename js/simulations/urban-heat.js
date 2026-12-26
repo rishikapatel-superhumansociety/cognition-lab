@@ -30,7 +30,13 @@ export class UrbanHeatSimulation {
   }
 
   destroy() {
+    this.isRunning = false;
+    if (this.scenarioTimeout) { clearTimeout(this.scenarioTimeout); this.scenarioTimeout = null; }
     if (this.animFrame) cancelAnimationFrame(this.animFrame);
+    if (this._resizeHandler && typeof window !== "undefined") {
+      window.removeEventListener("resize", this._resizeHandler);
+      this._resizeHandler = null;
+    }
     sound.stopAll();
   }
 
@@ -97,7 +103,8 @@ export class UrbanHeatSimulation {
     this.ctx = this.canvas.getContext("2d");
     this.showHeatmap = true;
     this.resizeCanvas();
-    window.addEventListener("resize", () => this.resizeCanvas());
+    this._resizeHandler = () => this.resizeCanvas();
+    window.addEventListener("resize", this._resizeHandler);
     this.animate();
   }
 
@@ -270,14 +277,14 @@ export class UrbanHeatSimulation {
       sound.playSuccess();
       feedback.style.color = "#34d399";
       feedback.textContent = `Delta logged! 1950s: ~31.8°C vs 2020s: ~42.4°C (+10.6°C Urban Heat Island effect).`;
-      setTimeout(() => this.advanceToScenario2(), 1000);
+      this.scenarioTimeout = setTimeout(() => { if (this.isRunning !== false) this.advanceToScenario2(); }, 1000);
     } else if (this.scenario === 2) {
       // Goal in Scenario 2: Mitigate temperature below 33.5°C
       if (this.currentTemp <= 33.5) {
         sound.playSuccess();
         feedback.style.color = "#34d399";
         feedback.textContent = `Mitigation Successful! Urban surface cooled to ${this.currentTemp.toFixed(1)}°C.`;
-        setTimeout(() => this.advanceToScenario3Ethical(), 1000);
+        this.scenarioTimeout = setTimeout(() => { if (this.isRunning !== false) this.advanceToScenario3Ethical(); }, 1000);
       } else {
         sound.playWarning();
         feedback.style.color = "#f87171";
